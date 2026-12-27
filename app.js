@@ -1,4 +1,4 @@
-import { WrongSecretError, cleanWords, listSets, newLock, parsePasscodes, randomWords, seal, unseal } from "./core.js";
+import { WrongSecretError, cleanWords, listBackups, listSets, newLock, parsePasscodes, randomWords, seal, unseal, useBackup, usedBackups } from "./core.js";
 
 const BOX = "scramble-checklist.box"; // the encrypted list
 const FAILS = "scramble-checklist.fails"; // wrong PINs in a row: { count, until }
@@ -7,7 +7,7 @@ const PIN_LENGTH = 6;
 const app = document.getElementById("app");
 
 // Secrets live in data, lock and sets only while the checklist is unlocked.
-let data = null; // { competition, rounds, done, words }
+let data = null; // { competition, rounds, done, words, backup, used }
 let lock = null; // the key made from the PIN
 let sets = [];
 let fileText = ""; // a delegate's file waiting for its words
@@ -64,7 +64,9 @@ function wipe() {
 const days = () => [...new Set(data.rounds.map((r) => r.date))];
 const isDone = (set) => data.done.includes(set.id);
 const nextSet = () => sets.find((s) => !isDone(s));
-const fullName = (s) => `${s.round.event} Round ${s.round.round} ${s.name}`;
+const fullName = (s) => `${s.backup ? "BACKUP " : ""}${s.round.event} Round ${s.round.round} ${s.name}`; // a backup's PDF has the same start
+const snapshot = () => ({ done: [...data.done], used: data.used && [...data.used] }); // for Undo
+const noExtras = (event) => /Fewest Moves|Multiple Blindfolded/.test(event); // TNoodle makes no E1 and E2 for these
 
 async function copy(text) {
   try {
@@ -103,7 +105,10 @@ function listView() {
       const cls = done ? "done" : s === next && !ui.takeOver ? "next" : "";
       return button("set", (done ? "✓ " : "") + esc(s.name.replace(/^Set /, "")), cls, `data-n="${s.id}" aria-label="${esc(fullName(s))}${done ? ", opened" : ""}"`);
     }).join("");
-    return `<section class="round"><h2>${esc(r.event)} · Round ${esc(r.round)}</h2><small>${esc(r.time)} · ${esc(manyVenues ? `${r.venue} · ${r.room}` : r.room)}</small><div class="sets">${buttons}</div></section>`;
+    const backups = listBackups(data, r.event);
+    const usedHere = backups.filter((s) => s.used.includes(i)).map((s) => `<p class="used">BACKUP Round ${esc(s.round.round)} ${esc(s.name)} used here</p>`).join("");
+    const backup = backups.length && !ui.takeOver ? button("backup", "Backup", "backup", `data-n="${i}" aria-label="Backup sets for ${esc(r.event)} Round ${esc(r.round)}"`) : "";
+    return `<section class="round"><div class="top"><div><h2>${esc(r.event)} · Round ${esc(r.round)}</h2><small>${esc(r.time)} · ${esc(manyVenues ? `${r.venue} · ${r.room}` : r.room)}</small></div>${backup}</div><div class="sets">${buttons}</div>${usedHere}</section>`;
   }).join("");
 
   return `<header class="head">
@@ -117,10 +122,10 @@ function listView() {
 function barView() {
   if (ui.error) return `<div class="bar bad" role="alert">${esc(ui.error)}</div>`;
   if (ui.message) return `<div class="bar" role="status"><p><span>${esc(ui.message)}</span>${button("undo", "Undo", "")}</p></div>`;
-  if (ui.last === undefined) return "";
-  const s = sets[ui.last];
+  if (!ui.last) return "";
+  const s = ui.last;
   if (!s.code) return `<div class="bar bad" role="alert">There is no passcode for ${esc(fullName(s))} in the list.</div>`;
-  return `<div class="bar ${ui.copied ? "" : "bad"}" role="status"><small>${ui.copied ? "Copied" : "Copy was blocked, type this"}: ${esc(fullName(s))}</small>
+  return `<div class="bar ${!ui.copied ? "bad" : s.backup ? "backup" : ""}" role="status"><small>${ui.copied ? "Copied" : "Copy was blocked, type this"}: ${esc(fullName(s))}</small>
     <p><code>${esc(s.code)}</code>${button("large", "Large", "")}${ui.before ? button("undo", "Undo", "") : ""}</p></div>`;
 }
 
@@ -130,8 +135,22 @@ function sheetView() {
       ${button("takeOver", "Take over a shift", "second")}${button("send", "Send to a delegate", "second")}${button("lock", "Lock now", "second")}
       ${button("askWipe", "Delete all passcodes", "second")}${button("closeSheet", "Close")}</div></div>`;
   }
+  if (ui.sheet === "backup") {
+    const r = data.rounds[ui.round];
+    const help = noExtras(r.event)
+      ? "<p>This event has no E1 or E2. Each PDF holds one attempt.</p>"
+      : "<p><b>Extra attempts:</b> use E1 and E2 of the main set first. Then E3 = scramble 1, E4 = scramble 2.</p><p>Use one backup set for one group only.</p>";
+    const list = listBackups(data, r.event).map((s) => {
+      const rounds = [...new Set(s.used.map((i) => data.rounds[i].round))].join(", ");
+      return button("openBackup", `<b>${rounds ? "✓ " : ""}BACKUP Round ${esc(s.round.round)} ${esc(s.name)}</b><span>${rounds ? `Used in Round ${esc(rounds)}` : "Not used"}</span>`, rounds ? "spent" : "", `data-n="${s.id}"`);
+    }).join("");
+    return `<div class="shade"><div class="sheet pick" role="dialog" aria-label="Open a backup set"><h2>Open a backup set?</h2><p class="for">For ${esc(r.event)} · Round ${esc(r.round)}</p>
+      ${help}<div class="backups">${list}</div>${button("closeSheet", "Cancel", "second")}</div></div>`;
+  }
   if (ui.sheet === "wipe") {
-    return `<div class="shade"><div class="sheet" role="alertdialog" aria-label="Delete all passcodes"><h2>Delete all passcodes?</h2>
+    const used = data ? usedBackups(data) : [];
+    const summary = used.length ? `<div class="summary"><b>Backup sets used</b><p>Write this down first: you need it to submit the scrambles. Match the whole set, even if you used one scramble.</p><dl><dt>From</dt><dd>${esc(data.backup.name)}</dd>${used.map((u) => `<dt>${esc(u.round)}</dt><dd>${esc(u.set)}</dd>`).join("")}</dl></div>` : "";
+    return `<div class="shade"><div class="sheet" role="alertdialog" aria-label="Delete all passcodes"><h2>Delete all passcodes?</h2>${summary}
       <p>They are removed from this phone only. Other delegates must delete theirs. This cannot be undone.</p>
       ${button("wipe", "Delete from this phone", "main danger")}${button("closeSheet", "Keep", "second")}</div></div>`;
   }
@@ -160,10 +179,10 @@ const views = {
   list: listView,
 
   large: () => {
-    const s = sets[ui.last];
+    const s = ui.last;
     const parts = s.code.match(/.{1,4}/g);
-    return page(esc(s.round.event), `Round ${esc(s.round.round)} · ${esc(s.name)}`,
-      `<code aria-label="${esc(s.code)}">${parts.map((p) => `<span>${esc(p)}</span>`).join("")}</code>${button("back", "Done", "second")}`, "large");
+    return page(esc(s.round.event), `${s.backup ? "BACKUP · " : ""}Round ${esc(s.round.round)} · ${esc(s.name)}`,
+      `<code aria-label="${esc(s.code)}">${parts.map((p) => `<span>${esc(p)}</span>`).join("")}</code>${button("back", "Done", "second")}`, s.backup ? "large backup" : "large");
   },
 
   send: () => page("Send to a delegate", "Share the locked file, then say these words in person. Do not send them with the file.",
@@ -221,8 +240,8 @@ async function prepareFile() {
   }
   go("send");
   const screen = ui;
-  const { competition, rounds, done, words } = data;
-  const text = await seal(await newLock(words), { competition, rounds, done });
+  const { competition, rounds, done, words, backup, used } = data;
+  const text = await seal(await newLock(words), { competition, rounds, done, backup, used });
   if (ui !== screen) return; // left the screen meanwhile
   ui.file = new File([text], `${competition.replace(/[^\p{L}\p{N} ._-]/gu, "")} - locked passcodes.txt`, { type: "text/plain" });
   draw();
@@ -322,21 +341,33 @@ const actions = {
 
   async set(n) {
     const s = sets[n];
-    const before = [...data.done];
+    const before = snapshot();
     if (ui.takeOver) {
-      data.done = [...new Set([...before, ...sets.slice(0, n + 1).map((x) => x.id)])];
+      data.done = [...new Set([...before.done, ...sets.slice(0, n + 1).map((x) => x.id)])];
       go("list", { before, message: `Opened up to ${fullName(s)}` });
       return save();
     }
-    if (!s.code) return go("list", { last: n });
+    if (!s.code) return go("list", { last: s });
     const copied = await copy(s.code);
     if (!data) return; // locked while copying
     const isNew = !isDone(s);
     if (isNew) data.done.push(n);
-    go("list", { last: n, copied, before: isNew ? before : null });
+    go("list", { last: s, copied, before: isNew ? before : null });
     if (isNew) save();
   },
-  undo() { data.done = ui.before; go("list"); save(); },
+  backup(r) { ui.round = r; ui.sheet = "backup"; draw(); },
+  async openBackup(id) {
+    const { round } = ui;
+    const s = listBackups(data, data.rounds[round].event).find((x) => x.id === id);
+    if (!s.code) return go("list", { last: s });
+    const before = snapshot();
+    const copied = await copy(s.code);
+    if (!data) return; // locked while copying
+    const isNew = useBackup(data, id, round);
+    go("list", { last: s, copied, before: isNew ? before : null });
+    if (isNew) save();
+  },
+  undo() { Object.assign(data, ui.before); go("list"); save(); },
   large() { go("large", { last: ui.last, copied: ui.copied }); },
 
   menu() { ui.sheet = "menu"; draw(); },

@@ -1,9 +1,11 @@
 // The checklist's logic without any page code, so that Node can test it.
 import { WORDS } from "./words.js";
 
-const HEADER = /^Scramble checklist v1: (.*)$/;
+const HEADER = /^Scramble checklist v([12]): (.*)$/; // v2 has backup sets at the end
 const PLACE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| ([^|]*) \| ([^|]*)$/;
 const SET = /^(.+) Round (\d+) (Set [A-Z]|Attempt \d+):(.*)$/;
+const BACKUP = /^Backup sets \| (.*)$/;
+const BACKUP_SET = /^(.+) Round (\d+) (Set [A-Z]+(?: Attempt \d+)?):(.*)$/;
 
 // parsePasscodes reads the text that Scramble Organizer copies (Result.Passcodes in organizer.go).
 // It throws an Error whose message can be shown to the user.
@@ -16,7 +18,19 @@ export function parsePasscodes(text) {
 
   const rounds = [];
   let place = null;
+  let backup = null; // { name, sets }: name is the one in the backup zip
   for (const line of lines.slice(1)) {
+    if (backup) {
+      const b = line.match(BACKUP_SET);
+      if (!b) throw new Error("The passcode list is damaged. Copy it again on the Mac.");
+      backup.sets.push({ event: b[1], round: Number(b[2]), name: b[3], code: b[4].trim() });
+      continue;
+    }
+    const start = header[1] === "2" && line.match(BACKUP);
+    if (start) {
+      backup = { name: start[1].trim(), sets: [] };
+      continue;
+    }
     const p = line.match(PLACE);
     if (p) {
       place = { date: p[1], time: p[2], venue: p[3].trim(), room: p[4].trim() };
@@ -32,16 +46,46 @@ export function parsePasscodes(text) {
     round.round = Number(s[2]);
     round.sets.push({ name: s[3], code: s[4].trim() });
   }
-  if (!rounds.length || rounds.some((r) => !r.sets.length)) {
+  if (!rounds.length || rounds.some((r) => !r.sets.length) || (header[1] === "2" && !backup?.sets.length)) {
     throw new Error("The passcode list is incomplete. Copy it again on the Mac.");
   }
-  return { competition: header[1], rounds, done: [] };
+  const data = { competition: header[2], rounds, done: [] };
+  return backup ? { ...data, backup, used: [] } : data;
 }
 
 // listSets numbers every set in schedule order. The numbers are what data.done holds.
 export function listSets(data) {
   return data.rounds.flatMap((round, r) => round.sets.map((set) => ({ ...set, r, round })))
     .map((set, id) => ({ ...set, id }));
+}
+
+// ---- Backup sets: any of them can stand in for any round of its event ----
+// data.used holds { id, r }: backup set id was opened for data.rounds[r]. Lists without backup sets have neither field.
+
+const uses = (data, id) => (data.used || []).filter((u) => u.id === id);
+
+// listBackups returns the backup sets of an event, with the ones never used first.
+export function listBackups(data, event) {
+  return (data.backup?.sets || [])
+    .map((set, id) => ({ id, name: set.name, code: set.code, round: { event: set.event, round: set.round }, backup: true, used: uses(data, id).map((u) => u.r) }))
+    .filter((set) => set.round.event === event)
+    .sort((a, b) => (a.used.length > 0) - (b.used.length > 0) || a.id - b.id);
+}
+
+// useBackup notes that a backup set was opened for round r. It returns false when that was noted already.
+export function useBackup(data, id, r) {
+  if (uses(data, id).some((u) => u.r === r)) return false;
+  data.used.push({ id, r });
+  return true;
+}
+
+// usedBackups lists what the delegate needs to submit the scrambles, in schedule order and without repeats.
+export function usedBackups(data) {
+  const lines = [...(data.used || [])].sort((a, b) => a.r - b.r || a.id - b.id).map(({ id, r }) => {
+    const [round, set] = [data.rounds[r], data.backup.sets[id]];
+    return { round: `${round.event} Round ${round.round}`, set: `BACKUP Round ${set.round} ${set.name}` };
+  });
+  return lines.filter((a, i) => lines.findIndex((b) => a.round === b.round && a.set === b.set) === i);
 }
 
 // ---- Encryption: AES-256-GCM with a key made from the PIN or the words ----
