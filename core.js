@@ -137,7 +137,7 @@ export async function unseal(text, secret) {
     if (box.scrambleChecklist !== 1 || !Number.isInteger(box.iterations) || box.iterations < 1 || box.iterations > MAX_ITERATIONS) throw 0;
     [salt, iv, bytes] = [box.salt, box.iv, box.data].map(fromBase64);
   } catch {
-    throw new Error("This is not a passcode file from the checklist.");
+    throw new Error("This is not a passcode file from Scramble Desk.");
   }
   const lock = { key: await deriveKey(secret, salt, box.iterations), salt, iterations: box.iterations };
   let plain;
