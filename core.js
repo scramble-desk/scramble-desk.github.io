@@ -13,7 +13,7 @@ export function parsePasscodes(text) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const header = lines.length && lines[0].match(HEADER);
   if (!header) {
-    throw new Error("This is not a passcode list. On the Mac, click “Copy passcodes” in Scramble Organizer, then paste again.");
+    throw new Error("This is not a passcode list. Copy everything in TNoodle’s passcode file, from its first line, or click “Copy passcodes” in Scramble Organizer. Then paste again.");
   }
 
   const rounds = [];
@@ -22,7 +22,7 @@ export function parsePasscodes(text) {
   for (const line of lines.slice(1)) {
     if (backup) {
       const b = line.match(BACKUP_SET);
-      if (!b) throw new Error("The passcode list is damaged. Copy it again on the Mac.");
+      if (!b) throw new Error("The passcode list is damaged. Copy it again on the computer.");
       backup.sets.push({ event: b[1], round: Number(b[2]), name: b[3], code: b[4].trim() });
       continue;
     }
@@ -39,7 +39,7 @@ export function parsePasscodes(text) {
     }
     const s = line.match(SET);
     if (!s || !place) {
-      throw new Error("The passcode list is damaged. Copy it again on the Mac.");
+      throw new Error("The passcode list is damaged. Copy it again on the computer.");
     }
     const round = rounds[rounds.length - 1];
     round.event = s[1];
@@ -47,7 +47,7 @@ export function parsePasscodes(text) {
     round.sets.push({ name: s[3], code: s[4].trim() });
   }
   if (!rounds.length || rounds.some((r) => !r.sets.length) || (header[1] === "2" && !backup?.sets.length)) {
-    throw new Error("The passcode list is incomplete. Copy it again on the Mac.");
+    throw new Error("The passcode list is incomplete. Copy it again on the computer.");
   }
   const data = { competition: header[2], rounds, done: [] };
   return backup ? { ...data, backup, used: [] } : data;
@@ -67,15 +67,17 @@ const uses = (data, id) => (data.used || []).filter((u) => u.id === id);
 // listBackups returns the backup sets of an event, with the ones never used first.
 export function listBackups(data, event) {
   return (data.backup?.sets || [])
-    .map((set, id) => ({ id, name: set.name, code: set.code, round: { event: set.event, round: set.round }, backup: true, used: uses(data, id).map((u) => u.r) }))
+    .map((set, id) => ({ id, name: set.name, code: set.code, from: set.from || data.backup.name, round: { event: set.event, round: set.round }, backup: true, used: uses(data, id).map((u) => u.r) }))
     .filter((set) => set.round.event === event)
     .sort((a, b) => (a.used.length > 0) - (b.used.length > 0) || a.id - b.id);
 }
 
 // useBackup notes that a backup set was opened for round r. It returns false when that was noted already.
-export function useBackup(data, id, r) {
-  if (uses(data, id).some((u) => u.r === r)) return false;
-  data.used.push({ id, r });
+// n is the group (or attempt) without a passcode of its own that it was opened for, and time is when.
+export function useBackup(data, id, r, n, time) {
+  const isSame = (u) => u.id === id && u.r === r && (n === undefined || u.n === n);
+  if (data.used.some(isSame)) return false;
+  data.used.push(n === undefined ? { id, r } : { id, r, n, time });
   return true;
 }
 
@@ -83,9 +85,9 @@ export function useBackup(data, id, r) {
 export function usedBackups(data) {
   const lines = [...(data.used || [])].sort((a, b) => a.r - b.r || a.id - b.id).map(({ id, r }) => {
     const [round, set] = [data.rounds[r], data.backup.sets[id]];
-    return { round: `${round.event} Round ${round.round}`, set: `BACKUP Round ${set.round} ${set.name}` };
+    return { round: `${round.event} Round ${round.round}`, set: `BACKUP Round ${set.round} ${set.name}`, ...(set.from && { from: set.from }) };
   });
-  return lines.filter((a, i) => lines.findIndex((b) => a.round === b.round && a.set === b.set) === i);
+  return lines.filter((a, i) => lines.findIndex((b) => a.round === b.round && a.set === b.set && a.from === b.from) === i);
 }
 
 // ---- Encryption: AES-256-GCM with a key made from the PIN or the words ----
