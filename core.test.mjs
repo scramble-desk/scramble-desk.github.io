@@ -113,9 +113,20 @@ test("the words are 4 of 1024 and typing them is forgiving", () => {
   assert.equal(cleanWords("  " + words.toUpperCase().replaceAll(" ", ", ") + " "), words);
 });
 
-test("the offline copy lists every file that the page uses", () => {
+test("the offline copy lists every file that the pages use", () => {
   const sw = read("./sw.js");
-  for (const file of ["app.js", "core.js", "words.js", "style.css", "manifest.webmanifest", "icon-180.png", "icon-512.png"]) {
+  const files = new Set(["schedule.html", "icon-512.png"]);
+  for (const page of ["index.html", "schedule.html"]) for (const [, file] of read(page).matchAll(/(?:href|src)="([^"]+)"/g)) files.add(file);
+  for (const file of files) { // the set grows while its scripts are read
+    if (file.endsWith(".js")) for (const [, other] of read(file).matchAll(/from "\.\/([^"]+)"/g)) files.add(other);
     assert.ok(sw.includes(`"${file}"`), file);
   }
+  assert.ok(files.has("wcif.js") && files.has("words.js"));
+});
+
+test("only the schedule page may use the network, and it never touches the passcodes", () => {
+  const policy = (page) => read(page).match(/content="default-src [^"]*connect-src ([^;"]+);/)[1];
+  assert.equal(policy("index.html"), "'none'");
+  assert.equal(policy("schedule.html"), "https://www.worldcubeassociation.org");
+  for (const file of ["schedule.js", "views.js", "wcif.js", "progress.js", "icons.js", "layout.js", "theme.js"]) assert.doesNotMatch(read(file), /from "\.\/(core|app)\.js"|scramble-checklist\.box/, file);
 });
