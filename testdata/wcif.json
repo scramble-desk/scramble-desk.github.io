@@ -1,4 +1,5 @@
 {
+  "formatVersion": "2.2",
   "id": "TestOpen2026",
   "name": "Test  Open 2026",
   "shortName": "Tést Open",
@@ -11,12 +12,12 @@
     { "name": "Eve Idle", "registration": { "status": "accepted" }, "assignments": [] }
   ],
   "events": [
-    { "id": "222", "rounds": [{ "id": "222-r1", "format": "a", "timeLimit": { "centiseconds": 6050, "cumulativeRoundIds": [] }, "cutoff": null, "advancementCondition": null }] },
+    { "id": "222", "rounds": [{ "id": "222-r1", "format": "a", "timeLimit": { "centiseconds": 6050, "cumulativeRoundIds": [] }, "cutoff": null, "linkedRounds": null, "participationRuleset": { "participationSource": { "type": "registrations" }, "reservedPlaces": null } }] },
     { "id": "333", "rounds": [
-      { "id": "333-r1", "format": "a", "timeLimit": { "centiseconds": 60000, "cumulativeRoundIds": ["333-r1"] }, "cutoff": { "numberOfAttempts": 2, "attemptResult": 4500 }, "advancementCondition": { "type": "ranking", "level": 16 } },
-      { "id": "333-r2", "format": "a", "timeLimit": { "centiseconds": 60000, "cumulativeRoundIds": [] }, "cutoff": null, "advancementCondition": null }
+      { "id": "333-r1", "format": "a", "timeLimit": { "centiseconds": 60000, "cumulativeRoundIds": ["333-r1"] }, "cutoff": { "numberOfAttempts": 2, "resultValue": 4500 }, "linkedRounds": null, "participationRuleset": { "participationSource": { "type": "registrations" }, "reservedPlaces": null } },
+      { "id": "333-r2", "format": "a", "timeLimit": { "centiseconds": 60000, "cumulativeRoundIds": [] }, "cutoff": null, "linkedRounds": null, "participationRuleset": { "participationSource": { "type": "round", "roundId": "333-r1", "resultCondition": { "type": "ranking", "scope": "average", "value": 16 } }, "reservedPlaces": null } }
     ] },
-    { "id": "333fm", "rounds": [{ "id": "333fm-r1", "format": "m", "timeLimit": null, "cutoff": { "numberOfAttempts": 1, "attemptResult": 40 }, "advancementCondition": null }] }
+    { "id": "333fm", "rounds": [{ "id": "333fm-r1", "format": "m", "timeLimit": null, "cutoff": { "numberOfAttempts": 1, "resultValue": 40 }, "linkedRounds": null, "participationRuleset": { "participationSource": { "type": "registrations" }, "reservedPlaces": null } }] }
   ],
   "schedule": { "venues": [{ "name": "Main Venue", "timezone": "Asia/Bangkok", "rooms": [{ "name": "Main Room", "activities": [
     { "id": 30, "name": "3x3x3 Fewest Moves, Round 1, Attempt 1", "activityCode": "333fm-r1-a1", "startTime": "2026-03-01T18:00:00Z", "endTime": "2026-03-01T19:00:00Z", "childActivities": [
