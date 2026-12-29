@@ -1,11 +1,12 @@
 // Run with: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { listBackups, listSets, parsePasscodes, useBackup, usedBackups } from "./core.js";
+import { readFileSync } from "node:fs";
+import { listBackups, listSets, newLock, parsePasscodes, seal, useBackup, usedBackups } from "./core.js";
 import { arrange, readTnoodle } from "./tnoodle.js";
 import { letterOf, numberOf, readWcif } from "./wcif.js";
 import { lacksOf, layout, openLacks } from "./layout.js";
-import { apply, compare, compareBackup, fromList, fromTnoodle } from "./add.js";
+import { apply, compare, compareBackup, fromList, fromTnoodle, kindOf } from "./add.js";
 
 const HOUR = 3600000, START = Date.parse("2027-01-02T02:00:00Z");
 const act = (code, hour, groups = [], first = 1) => {
@@ -109,6 +110,16 @@ test("a set that was stored without a passcode gets one in its place", () => {
   assert.deepEqual([listSets(more).length, listSets(more)[0].code], [6, "p-Clock-1-A"]);
   const again = compare(more, fromTnoodle(fileOf("Test 2027", ...FILE)));
   assert.deepEqual(again, { added: [], changed: [], kept: [], backup: null });
+});
+
+test("knows what a file holds from its text", async () => {
+  const read = (name) => readFileSync(new URL(`./testdata/${name}`, import.meta.url), "utf8");
+  const windows = (text) => "\uFEFF" + text.replaceAll("\n", "\r\n");
+  assert.equal(kindOf(read("passcodes-locked.txt")), "locked");
+  assert.equal(kindOf(await seal(await newLock("a"), {})), "locked", "from another phone");
+  for (const text of [read("tnoodle.txt"), windows(read("tnoodle.txt"))]) assert.equal(kindOf(text), "tnoodle");
+  for (const text of [read("passcodes.txt"), windows(read("passcodes-backup.txt"))]) assert.equal(kindOf(text), "list");
+  for (const text of ["", "hello", "{}", "1", "null", "[1]", '{"a":', read("wcif.json"), "\n3x3x3 Round 1 Set A: x"]) assert.equal(kindOf(text), "", text.slice(0, 20));
 });
 
 test("takes a list of Scramble Organizer or a delegate, with its backup sets", () => {

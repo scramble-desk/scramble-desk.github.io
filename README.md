@@ -17,14 +17,53 @@ This is not an official WCA page.
 
 1. Open the page on your phone. On an iPhone, add it to the Home Screen first and open it from there: passcodes that you paste in Safari are not in that copy.
 2. Press **Schedule and groups** and find the competition. This needs internet.
-3. Get the passcodes, in one of these ways:
-   - Press **Copy passcodes** in [Scramble Organizer](https://github.com/CristCuber/scramble-organizer).
-   - Copy everything in TNoodle's passcode file, `… - Computer Display PDF Passcodes - SECRET.txt`. The page needs the schedule to sort it.
-4. Press **Paste scramble passcodes** and choose a PIN of 6 digits. After TNoodle's file, the page first shows which sets it found. You can add backup passcodes there.
-5. Open one PDF with its passcode. The page cannot tell whether the passcodes and the PDFs were made together.
+3. Bring the passcodes to the phone, in one of these ways:
+
+   | From | On the phone |
+   |---|---|
+   | [Scramble Organizer](https://github.com/CristCuber/scramble-organizer), **Copy passcodes** | Press **Paste scramble passcodes**. |
+   | Scramble Organizer, **Download locked file** | Press **Open from a file**, choose the file and type its 4 words. |
+   | TNoodle's passcode file, `… - Computer Display PDF Passcodes - SECRET.txt` | Press **Open from a file** and choose it, or copy everything in it and press **Paste scramble passcodes**. The page needs the schedule to sort it. |
+
+   TNoodle's file is not locked: anyone who has it can read the passcodes. Do not send it through a chat if you can use the locked file.
+4. Look at what the page found, and add backup passcodes there if you have them. Then choose a PIN of 6 digits, and delete TNoodle's file from the phone, and from the chat or cloud that brought it there.
+5. Open one PDF with its passcode. The page cannot tell whether the passcodes and the PDFs were made together: see [How the page checks what you give it](#how-the-page-checks-what-you-give-it).
 6. Press **⋯**, then **Send to a delegate**. Share the locked file, and say the 4 words in person.
 
 After the first visit both pages open without internet. The schedule then stays as it was at the last update.
+
+### How the page checks what you give it
+
+The page looks at the text itself, not at the name of the file. It does this on the phone.
+
+| The text starts with | It is | Paste | Open from a file |
+|---|---|---|---|
+| `Scramble checklist v1:` or `v2:` and the competition | The list of Scramble Organizer | Yes | Yes |
+| `SECRET SCRAMBLE SET PASSCODES` | TNoodle's passcode file | Yes | Yes |
+| `{` and has `scrambleChecklist` in it | A locked file | No | Yes, then it asks for the 4 words |
+| Anything else | Unknown | Refused | Refused |
+
+TNoodle's zip can also have a file with `ORDERED` in its name. It has the same passcodes in another order, so you can use either one.
+
+Then the page reads every set:
+
+- **The list of Scramble Organizer:** it refuses a list without its first line, with a line that it cannot read, or with a round that has no sets.
+- **TNoodle's file:** it refuses a file for another competition than the schedule, or with the same set twice.
+- **A locked file:** it does not open with wrong words, or when anything in it was changed.
+
+For the first two it then shows **Check the passcodes**, with a warning in these cases:
+
+- **No passcode:** the schedule has groups that are not in the text. Maybe its last lines were not copied.
+- **A passcode does not look whole:** it is not as long as the others. TNoodle makes them all equally long, so a part of it is missing. Press **Start again** and copy everything.
+- **Is that all of them?** There is no schedule on the phone, so the page cannot know. Compare the number of sets with **PDFs** in Scramble Organizer, or load the schedule first.
+
+**What the page cannot see:**
+
+- **Missing backup sets,** because they are not in the schedule. Compare their number with Scramble Organizer.
+- **A wrong passcode** that is as long as the others.
+- **Passcodes that belong to other PDFs,** or a new list that was made from the backup file.
+
+So open one PDF with its passcode in any case.
 
 ## At the competition
 
@@ -46,9 +85,10 @@ Group 1 uses Set A, group 2 uses Set B, and so on.
 
 ### When you need more passcodes
 
-Press **⋯**, then **Add passcodes**. You can paste from Scramble Organizer or TNoodle, paste backup passcodes, or open a file from a delegate.
+Press **⋯**, then **Add passcodes**. You can paste from Scramble Organizer or TNoodle, paste backup passcodes, or press **Open from a file** for a locked file or TNoodle's file.
 
 - The page fills in only what is missing.
+- For TNoodle's file, the page asks whether it has the main or the backup scrambles. Both files can have the same name, so check it before you answer.
 - If TNoodle made all scrambles again, the other sets have new passcodes too. The page keeps the ones that it has, because they belong to the PDFs that you have now. Use only the new group's PDF from the new files.
 - To use all the new PDFs, press **Replace … not opened yet**. Opened sets never change.
 - Send the new passcodes to the other Delegates.
@@ -61,6 +101,7 @@ Press **⋯**, then **Delete all passcodes**. If you used backup sets, write dow
 
 - The passcodes stay on the phone. The Passcodes page is not allowed to use the network (`connect-src 'none'`).
 - They are stored encrypted (AES-GCM, with a key made from the PIN). A PIN has only 6 digits, so it does not replace the lock of the phone.
+- A locked file opens only with its 4 words. A file from TNoodle is not locked, and the page cannot delete it for you.
 - Only the Schedule page asks the WCA website for data. It gets the names of the sets and which ones were opened, never their passcodes.
 - Appearance, schedule and progress are stored on the phone too, not encrypted.
 
@@ -84,13 +125,13 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `wcif.js` | Reads the schedule and groups of the WCA website |
 | `tnoodle.js` | Reads TNoodle's passcode file |
 | `layout.js` | Puts the sets in the order of the newest schedule |
-| `add.js` | Adds passcodes to a list that is in use |
+| `add.js` | Tells what a file holds, and adds passcodes to a list that is in use |
 | `progress.js` | Early or late, and which sets were opened |
 | `views.js`, `icons.js`, `style.css`, `theme.js` | What both pages share |
 | `sw.js` | Keeps the offline copy |
 
 - **When a served file changes,** raise `VERSION` in `sw.js`, and add new files to `FILES`. Phones keep the old copy until then. The new one takes over after every open tab of the page was closed.
 - **New sets go to the end of the stored list.** The ticks are stored as positions in it.
-- **The list format is shared with Scramble Organizer.** If you change it, update `passcodes.txt` and `passcodes-backup.txt` in the `testdata` folder of both repos.
+- **The list and the locked file are shared with Scramble Organizer.** If you change their format, update `passcodes.txt`, `passcodes-backup.txt` and `passcodes-locked.txt` in the `testdata` folder of both repos. Scramble Organizer's tests write the locked one.
 - **For a new WCA event,** add it to `EVENTS` in `wcif.js` here and to `organizer/const.go` in Scramble Organizer, with the name that TNoodle uses.
 - The license notices of the icons are in `icons.js`.
