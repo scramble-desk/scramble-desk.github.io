@@ -23,9 +23,15 @@ test("without internet each page opens as itself", async () => {
   const ask = start();
   assert.equal(await ask("/", "navigate"), "kept ./");
   assert.equal(await ask("/?x=1", "navigate"), "kept ./");
+  assert.equal(await ask("/index.html", "navigate"), "kept ./");
   assert.equal(await ask("/schedule.html", "navigate"), "kept schedule.html");
   assert.equal(await ask("/schedule.html?x=1", "navigate"), "kept schedule.html");
   assert.equal(await ask("/app.js"), "kept /app.js");
+});
+
+test("a link to anything else opens that, and not a page of the app", async () => {
+  const ask = start();
+  for (const url of ["/testdata/passcodes-locked.txt", "/README.md", "/testdata/", "/toString"]) assert.equal(await ask(url, "navigate"), null, url);
 });
 
 test("the schedule from the WCA website is never answered from the offline copy", async () => {
