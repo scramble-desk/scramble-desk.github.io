@@ -98,7 +98,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; 
 .seg div { display: flex; padding: 3px; border-radius: 14px; background: var(--soft); }
 .seg button { min-height: 44px; padding: 0 14px; border-radius: 11px; font-weight: 600; font-size: 15px; color: var(--muted); }
 .seg [aria-pressed=true] { background: var(--ink); color: var(--card); }
-.rounds > .seg { margin-top: 16px; }
 
 /* The next set and the last opened one */
 .pill { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--soft); font-weight: 600; font-size: 15px; }
@@ -158,7 +157,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-weight: 700; 
 .act.now.over { padding: 11px 18px; }
 .act.over b, .act.over .time { font-weight: 400; }
 .over .ico { opacity: .6; }
-.rounds > .link { width: 100%; margin-top: 12px; }
 form { display: grid; gap: 12px; }
 .results { display: grid; gap: 8px; }
 .results button { padding: 8px 14px; text-align: left; }
@@ -179,6 +177,7 @@ form { display: grid; gap: 12px; }
 .main { background: var(--button); color: #fff; }
 .second { background: var(--soft); }
 .danger { background: var(--bad); color: var(--bad-ink); }
+.risky { color: var(--bad); }
 .link { min-height: 44px; color: var(--accent); }
 .words { background: var(--soft); border-radius: 14px; padding: 16px; font: 700 21px/1.4 ui-monospace, Menlo, Consolas, monospace; }
 label { font-weight: 600; }
@@ -214,5 +213,6 @@ input[type=text], textarea { display: block; width: 100%; margin-top: 6px; paddi
 .summary dl { display: grid; grid-template-columns: 2fr 3fr; gap: 4px 12px; margin: 0; }
 .summary dt { color: var(--muted); }
 .summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sheet > .seg { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); } /* a setting, apart from the actions */
 .sheet h2 { font-size: 18px; margin: 0; }
 .sheet p { margin: 0 0 4px; font-size: 15px; color: var(--muted); }

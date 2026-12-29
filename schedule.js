@@ -11,7 +11,7 @@ const AGAIN = 60000; // coming back to the page loads again after this time
 
 const app = document.getElementById("app");
 let plan = loadPlan(localStorage);
-let ui = { screen: plan ? "day" : "pick", date: "", typed: "", results: null, note: "" };
+let ui = { screen: plan ? "day" : "pick", date: "", typed: "", results: null, note: "", menu: false };
 let loading = ""; // the ID of the competition that is on its way
 let asked = 0;
 
@@ -24,7 +24,7 @@ function today() {
 }
 
 function go(screen, more = {}) {
-  ui = { ...ui, screen, note: "", ...more };
+  ui = { ...ui, screen, note: "", menu: false, ...more };
   draw(true);
 }
 
@@ -121,12 +121,15 @@ function dayView() {
   const status = loading ? "Updating…" : `${ui.note ? `${ui.note} Showing the schedule from` : "Updated"} ${updatedAt(plan.at)}`;
 
   return `<header class="head">
-      <div class="title"><div><h1>${esc(plan.name)}</h1><span>${esc(date)}${rooms.size === 1 ? ` · ${esc(plan.acts[0].room)}` : ""}</span></div>${button("passcodes", "Passcodes", "pill")}</div>
+      <div class="title"><div><h1>${esc(plan.name)}</h1><span>${esc(date)}${rooms.size === 1 ? ` · ${esc(plan.acts[0].room)}` : ""}</span></div>${button("passcodes", "Passcodes", "pill")}${button("menu", "⋯", "more", 'aria-label="More actions"')}</div>
       ${days().length > 1 ? `<div class="days">${days().map((d, i) => button("day", `Day ${i + 1}`, "", `data-n="${i}" aria-pressed="${d === ui.date}"`)).join("")}</div>` : ""}
       <div class="update ${ui.note && !loading ? "bad" : ""}"><span role="status">${esc(status)}</span>${button("update", "Update", "link", loading ? "disabled" : "")}</div>
     </header>
-    <div id="pace"></div><div class="rounds">${rows}${themeView()}${button("change", "Change competition", "link")}</div>`;
+    <div id="pace"></div><div class="rounds">${rows}</div>${ui.menu ? menuView() : ""}`;
 }
+
+const menuView = () => `<div class="shade"><div class="sheet" role="dialog" aria-label="More actions"><h2>More</h2>
+      ${button("change", "Change competition", "second")}${themeView()}${button("closeMenu", "Close")}</div></div>`;
 
 // pickedAct finds the round again after an update. One round may be in the schedule twice, before and after lunch.
 function pickedAct() {
@@ -172,6 +175,8 @@ function draw(fromTop = false) {
 const actions = {
   passcodes() { location.href = "./"; },
   update() { load(plan.id); },
+  menu() { ui.menu = true; draw(); },
+  closeMenu() { ui.menu = false; draw(); },
   change() { go("pick", { typed: "", results: null }); },
   choose(n) { load(ui.results[n].id); },
   back() { go("day"); },
