@@ -1,5 +1,7 @@
 # Scramble Desk
 
+**English** | [ภาษาไทย](README.th.md)
+
 A phone page for WCA Delegates. On competition day it opens the scramble passcodes set by set, in the order of the schedule, and shows each group with its people.
 
 **https://scramble-desk.github.io**
@@ -10,6 +12,8 @@ It has two pages:
 |---|---|
 | **Passcodes** | Opens and copies the passcode of each scramble set. Locked with a PIN. |
 | **Schedule** | The rounds, groups, competitors, judges, scramblers and runners from the WCA website. No PIN, and no passcodes. |
+
+**[Screen flow](docs/screen-flow.md)** shows the steps with pictures of the real screens. **[Diagrams](docs/diagrams.md)** show every way between the screens, and where the data goes.
 
 This is not an official WCA page.
 
@@ -29,6 +33,8 @@ This is not an official WCA page.
 4. Look at what the page found, and add backup passcodes there if you have them. Then choose a PIN of 6 digits, and delete TNoodle's file from the phone, and from the chat or cloud that brought it there.
 5. Open one PDF with its passcode. The page cannot tell whether the passcodes and the PDFs were made together: see [How the page checks what you give it](#how-the-page-checks-what-you-give-it).
 6. Press **⋯**, then **Send to a delegate**. Share the locked file, and say the 4 words in person.
+
+With pictures: [Load the schedule](docs/screen-flow.md#1-load-the-schedule), [Bring the passcodes](docs/screen-flow.md#2-bring-the-passcodes) and [Send them to another Delegate](docs/screen-flow.md#3-send-them-to-another-delegate).
 
 After the first visit both pages open without internet. The schedule then stays as it was at the last update.
 
@@ -74,6 +80,8 @@ So open one PDF with its passcode in any case.
 - **Backup** in a round opens a backup set for it. Use one backup set for one group only.
 - The page locks when you leave it. After 5 wrong PINs you have to wait, longer each time.
 
+With pictures: [Open a set](docs/screen-flow.md#4-open-a-set), [Open a set too early](docs/screen-flow.md#5-open-a-set-too-early), [A set was opened by mistake](docs/screen-flow.md#6-a-set-was-opened-by-mistake) and [Take over a shift](docs/screen-flow.md#8-take-over-a-shift).
+
 ### When the groups change
 
 Open **Schedule** with internet, or press **Update** there. The checklist then follows the new groups. Ticks and passcodes stay with their sets.
@@ -93,9 +101,13 @@ Press **⋯**, then **Add passcodes**. You can paste from Scramble Organizer or 
 - To use all the new PDFs, press **Replace … not opened yet**. Opened sets never change.
 - Send the new passcodes to the other Delegates.
 
+With pictures: [A group has no passcode](docs/screen-flow.md#7-a-group-has-no-passcode).
+
 ## After the competition
 
 Press **⋯**, then **Delete all passcodes**. If you used backup sets, write down the list that it shows first: you need it to submit the scrambles. Every Delegate has to do this on their own phone.
+
+With pictures: [Delete the passcodes](docs/screen-flow.md#9-delete-the-passcodes).
 
 ## Privacy
 
@@ -104,6 +116,8 @@ Press **⋯**, then **Delete all passcodes**. If you used backup sets, write dow
 - A locked file opens only with its 4 words. A file from TNoodle is not locked, and the page cannot delete it for you.
 - Only the Schedule page asks the WCA website for data. It gets the names of the sets and which ones were opened, never their passcodes.
 - Appearance, schedule and progress are stored on the phone too, not encrypted.
+
+As a diagram: [Where the data goes](docs/diagrams.md#6-where-the-data-goes).
 
 ## Development
 
@@ -129,8 +143,12 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `progress.js` | Early or late, and which sets were opened |
 | `views.js`, `icons.js`, `style.css`, `theme.js` | What both pages share |
 | `sw.js` | Keeps the offline copy |
+| `docs/screen-flow.md`, `docs/screens/` | [Screen flow](docs/screen-flow.md) with pictures, and the script that takes them |
+| `docs/diagrams.md` | [Diagrams](docs/diagrams.md) of the screens, the data and the code |
 
 - **When a served file changes,** raise `VERSION` in `sw.js`, and add new files to `FILES`. Phones keep the old copy until then. The new one takes over after every open tab of the page was closed.
+- **When a screen, a button or a stored key changes,** change `docs/diagrams.md` too, and take the pictures again with `node docs/screens/make.mjs`.
+- **When the guide changes,** change both languages: the Thai pages end in `.th.md`.
 - **New sets go to the end of the stored list.** The ticks are stored as positions in it.
 - **The list and the locked file are shared with Scramble Organizer.** If you change their format, update `passcodes.txt`, `passcodes-backup.txt` and `passcodes-locked.txt` in the `testdata` folder of both repos. Scramble Organizer's tests write the locked one.
 - **For a new WCA event,** add it to `EVENTS` in `wcif.js` here and to `organizer/const.go` in Scramble Organizer, with the name that TNoodle uses.
