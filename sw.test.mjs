@@ -35,5 +35,5 @@ test("a link to anything else opens that, and not a page of the app", async () =
 });
 
 test("the schedule from the WCA website is never answered from the offline copy", async () => {
-  assert.equal(await start()("https://www.worldcubeassociation.org/api/v0/competitions/X/wcif/public"), null);
+  assert.equal(await start()("https://www.worldcubeassociation.org/api/v0/competitions/X/wcif/version/2"), null);
 });

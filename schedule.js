@@ -49,7 +49,7 @@ async function load(id) {
   draw();
   let note = "";
   try {
-    const wcif = await ask(`/${encodeURIComponent(id)}/wcif/public`);
+    const wcif = await ask(`/${encodeURIComponent(id)}/wcif/version/2`);
     if (loading !== id) return; // another competition was picked meanwhile
     const isNew = plan?.id !== wcif.id;
     plan = readWcif(wcif, Date.now());

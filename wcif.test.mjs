@@ -30,8 +30,24 @@ test("describes the rules of a round", () => {
     "",
     "Mo3 · Cutoff 40 moves in 1 attempt · Final",
   ]);
-  const unset = readWcif(wcif((w) => { w.events[1].rounds[0].advancementCondition = null; }), 0);
-  assert.ok(!unset.acts[1].rules.includes("Final"), "a round before the last one is not a final");
+  const next = (source) => readWcif(wcif((w) => { w.events[1].rounds[1].participationRuleset = source && { participationSource: source, reservedPlaces: null }; }), 0).acts[1].rules.at(-1);
+  const cutoff = "Cutoff 0:45 in 2 attempts";
+  assert.equal(next(null), cutoff, "a round before the last one is not a final");
+  assert.equal(next({ type: "registrations" }), cutoff, "a Dual Round before the last one");
+  assert.equal(next({ type: "round", roundId: "333-r1", resultCondition: { type: "percent", scope: "average", value: 75 } }), "Top 75% advance");
+  assert.equal(next({ type: "round", roundId: "333-r1", resultCondition: { type: "resultAchieved", scope: "single", value: 1000 } }), cutoff);
+});
+
+test("says when two rounds decide together who advances", () => {
+  const plan = readWcif(wcif((w) => {
+    const [first, last] = w.events[1].rounds;
+    const linkedRounds = ["333-r1", "333-r2"];
+    w.events[1].rounds = [{ ...first, linkedRounds }, { ...first, id: "333-r2", linkedRounds }, { ...last, id: "333-r3", participationRuleset: {
+      participationSource: { type: "linkedRounds", roundIds: linkedRounds, resultCondition: { type: "ranking", scope: "average", value: 12 } }, reservedPlaces: null,
+    } }];
+    room(w).activities.push({ ...room(w).activities.find((a) => a.activityCode === "333-r1"), id: 90, activityCode: "333-r2", childActivities: [] });
+  }), 0);
+  for (const code of ["333-r1", "333-r2"]) assert.equal(plan.acts.find((a) => a.code === code).rules.at(-1), "Top 12 from Rounds 1 and 2 advance");
 });
 
 test("each set finds its group and people", () => {

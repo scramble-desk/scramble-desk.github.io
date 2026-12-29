@@ -1,4 +1,4 @@
-// The schedule and groups from the WCA website (a WCIF file), without any page code, so that Node can test it.
+// The schedule and groups from the WCA website (a WCIF file, version 2), without any page code, so that Node can test it.
 // schedule.js loads and stores them. app.js only reads what is stored: that page has no network access.
 
 export const PLAN = "scramble-checklist.schedule"; // localStorage key. Public data, so it is not encrypted
@@ -49,19 +49,32 @@ function result(event, value) {
 }
 
 // rules describes a round in a few words. It leaves out what the website does not say.
-function rules(event, round, isLast) {
-  const { format, timeLimit: limit, cutoff, advancementCondition: next } = round;
+function rules(event, round, all) {
+  const { format, timeLimit: limit, cutoff } = round;
   const out = [FORMATS[format]];
   if (limit?.centiseconds) {
     const shared = list(limit.cumulativeRoundIds).length;
     out.push(`Limit ${duration(limit.centiseconds)}${shared > 1 ? " shared with other rounds" : shared ? " for all attempts" : ""}`);
   }
-  if (cutoff) out.push(`Cutoff ${result(event, cutoff.attemptResult)} in ${cutoff.numberOfAttempts} ${cutoff.numberOfAttempts === 1 ? "attempt" : "attempts"}`);
+  if (cutoff) out.push(`Cutoff ${result(event, cutoff.resultValue)} in ${cutoff.numberOfAttempts} ${cutoff.numberOfAttempts === 1 ? "attempt" : "attempts"}`);
   else if (cutoff === null) out.push("No cutoff");
-  if (next?.type === "ranking") out.push(`Top ${next.level} advance`);
-  else if (next?.type === "percent") out.push(`Top ${next.level}% advance`);
-  else if (next === null && isLast) out.push("Final");
+  if (round === all.at(-1)) out.push("Final");
+  else out.push(advance(round.id, all));
   return out.filter(Boolean);
+}
+
+// advance says who goes on from a round. That is written in the later round that takes its people from this one,
+// or from this one and others together (Dual Rounds).
+function advance(id, all) {
+  for (const { participationRuleset } of all) {
+    const from = participationRuleset?.participationSource;
+    const ids = from?.type === "linkedRounds" ? list(from.roundIds) : [from?.roundId];
+    if (!ids.includes(id)) continue;
+    const { type, value } = from.resultCondition ?? {};
+    const top = type === "ranking" ? `Top ${value}` : type === "percent" ? `Top ${value}%` : "";
+    if (top) return `${top}${ids.length > 1 ? ` from Rounds ${ids.map((x) => readCode(x).r).join(" and ")}` : ""} advance`;
+  }
+  return "";
 }
 
 // readWcif keeps only what the pages show. It throws when the file is not a competition with a schedule.
@@ -88,7 +101,7 @@ export function readWcif(wcif, at) {
     }
   }
 
-  const rounds = new Map(list(wcif.events).flatMap((e) => list(e.rounds).map((r, i, all) => [r.id, rules(e.id, r, i === all.length - 1)])));
+  const rounds = new Map(list(wcif.events).flatMap((e) => list(e.rounds).map((r, i, all) => [r.id, rules(e.id, r, all)])));
   const acts = [];
   for (const venue of wcif.schedule.venues) {
     const local = clock(venue.timezone);
