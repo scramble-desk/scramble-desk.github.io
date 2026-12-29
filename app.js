@@ -322,14 +322,12 @@ function sheetView() {
       ${help}<div class="backups">${list}</div>${button("closeSheet", "Cancel", "second")}</div></div>`;
   }
   if (ui.sheet === "early") {
-    const s = sets[ui.early];
-    const { act, group } = groups[s.id];
-    const { date, start, from } = group || act;
+    const { s, group, start: { date, start, from } } = ui.early;
     const minutes = Math.round((from - Date.now()) / 60000);
     const day = new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-    return `<div class="shade"><div class="sheet" role="alertdialog" aria-label="Open this set early"><h2>Open ${esc(s.name)} now?</h2>
-      <p>${esc(s.round.event)} · Round ${esc(s.round.round)}${group ? ` · Group ${group.n}` : ""} starts ${minutes < 12 * 60 ? "at" : `on ${esc(day)} at`} <b>${esc(start)}</b>, in ${duration(minutes)}. Some competitors may not be here yet.</p>
-      ${button("closeSheet", "Wait")}${button("openEarly", `Open ${esc(s.name)} now`, "second", `data-n="${s.id}"`)}</div></div>`;
+    return `<div class="shade"><div class="sheet" role="alertdialog" aria-label="Open this set early"><h2>Open ${s.backup ? backupName(s) : esc(s.name)} now?</h2>
+      <p>${s.backup ? "For " : ""}${esc(s.round.event)} · Round ${esc(s.backup ? sections[ui.round].round : s.round.round)}${group ? ` · Group ${group.n}` : ""}${s.backup ? ", which" : ""} starts ${minutes < 12 * 60 ? "at" : `on ${esc(day)} at`} <b>${esc(start)}</b>, in ${duration(minutes)}. Some competitors may not be here yet.</p>
+      ${button("closeSheet", "Wait")}${button(s.backup ? "openBackupEarly" : "openEarly", `Open ${s.backup ? "BACKUP " : ""}${esc(s.name)} now`, "second", `data-n="${s.id}"`)}</div></div>`;
   }
   if (ui.sheet === "wipe") {
     const used = data ? usedBackups(data) : [];
@@ -458,6 +456,14 @@ let askedAt = 0; // when the question before deleting came up
 
 // isAnswer is false for a double tap on "Delete all passcodes": the buttons of the question come up under the finger.
 const isAnswer = () => Date.now() - askedAt > 800;
+
+// askEarly asks before set s is opened, and returns true, if its group or round should not start yet. start is that group or round.
+function askEarly(s, group, start) {
+  if (!s.code || !tooEarly(start.from, Date.now(), paceNow())) return false;
+  Object.assign(ui, { sheet: "early", early: { s, group, start } });
+  draw();
+  return true;
+}
 
 // toTop brings the cards into view.
 const toTop = () => { app.querySelector(".rounds").scrollTop = 0; };
@@ -695,10 +701,7 @@ const actions = {
     openedAt = Date.now();
     if (!ui.takeOver && isSure !== true && s.code && !isDone(s) && groups[n]) {
       const { act, group } = groups[n];
-      if (tooEarly((group || act).from, openedAt, paceNow())) {
-        Object.assign(ui, { sheet: "early", early: n });
-        return draw();
-      }
+      if (askEarly(s, group, group || act)) return;
     }
     const before = snapshot();
     if (ui.takeOver) {
@@ -731,8 +734,17 @@ const actions = {
   },
   lack(i, n) { Object.assign(ui, { sheet: "lack", round: i, lack: Number(n) }); draw(); },
   backup(i, n) { Object.assign(ui, { sheet: "backup", round: i, lack: n === undefined ? undefined : Number(n) }); draw(); },
-  async openBackup(id) {
+  openBackupEarly(id) {
+    if (Date.now() - openedAt > 800) actions.openBackup(id, true);
+  },
+  async openBackup(id, isSure) {
     const [x, n] = [sections[ui.round], ui.lack];
+    openedAt = Date.now();
+    const isUsed = data.used.some((u) => u.id === id && x.rs.includes(u.r) && (n === undefined || u.n === n));
+    if (isSure !== true && !isUsed && x.act) { // without a group of its own, such as for extra attempts, the start of the round counts
+      const group = x.lacks.find((l) => l.n === n)?.group;
+      if (askEarly(listBackups(data, x.event).find((b) => b.id === id), group, group || x.act)) return;
+    }
     if (!x.rs.length) { // a round that came after the passcodes: the stored list needs a place to note the backup set
       data.rounds.push({ date: x.date, time: x.time, venue: x.venue, room: x.room, event: x.event, round: x.round, sets: [] });
       x.rs.push(data.rounds.length - 1);

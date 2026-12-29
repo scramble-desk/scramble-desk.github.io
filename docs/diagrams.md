@@ -154,7 +154,7 @@ flowchart TD
 
 - **Undo** is there right after a tick, also after taking over a shift.
 - When the competition already runs 30 minutes or more early, the page does not ask again for each group.
-- A backup set skips the question about the time. The page notes for which round it was used, and for which group if that group has no passcode of its own.
+- A backup set gets the same question. For extra attempts, the start of the round counts. The page notes for which round it was used, and for which group if that group has no passcode of its own.
 
 ## 6. Where the data goes
 
