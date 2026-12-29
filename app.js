@@ -1,6 +1,6 @@
 import { WrongSecretError, cleanWords, listBackups, listSets, newLock, parsePasscodes, randomWords, seal, unseal, useBackup, usedBackups } from "./core.js";
-import { addBackup, arrange, isTnoodle, readTnoodle, summary } from "./tnoodle.js";
-import { apply, compare, compareBackup, fromList, fromTnoodle } from "./add.js";
+import { addBackup, allCodes, arrange, isTnoodle, oddCodes, readTnoodle, summary } from "./tnoodle.js";
+import { apply, compare, compareBackup, fromList, fromTnoodle, kindOf } from "./add.js";
 import { labelOf, layout, openLacks } from "./layout.js";
 import { PLAN, isFor, loadPlan, numberOf, shortNames, staffOf } from "./wcif.js";
 import { PROGRESS, duration, pace, progressOf, saveProgress, tooEarly } from "./progress.js";
@@ -10,8 +10,10 @@ import { button, esc, groupPage, lackText, paceView, setTheme, showPicked, theme
 const BOX = "scramble-checklist.box"; // the encrypted list
 const FAILS = "scramble-checklist.fails"; // wrong PINs in a row: { count, until }
 const PIN_LENGTH = 6;
+const MAX_FILE = 1000000; // bytes. A passcode file is far smaller, and reading a video would freeze the phone
 
 const app = document.getElementById("app");
+const picker = document.getElementById("file"); // outside app, so that it stays when the page is drawn again
 
 // Secrets live in data, lock and sets only while the checklist is unlocked.
 let data = null; // { competition, rounds, done, words, backup, used, last, times }. last is the set opened last: { id }, or { id, r, n } for a backup set. times: { id of a set: when it was opened }
@@ -22,7 +24,10 @@ let groups = []; // for each set its { act, group } in plan, or null when that i
 let sections = []; // the rounds with their sets, in the order of plan: see layout.js
 let have = new Set(); // the names of the sets with a passcode
 let short = String; // shortens a name from plan
-let fileText = ""; // a delegate's file waiting for its words
+let fileText = ""; // a file waiting for its words, or for what is in it
+let pickedFor = ""; // what the file picker was opened for: see readList
+let waiting = null; // a file that was chosen while the page locked itself: { name, adding, text }. It is opened after the PIN
+let isUnlocked = false; // the passcodes come from a file that is not locked, so the user has to delete it
 let ui = {};
 
 const box = () => localStorage.getItem(BOX);
@@ -40,8 +45,13 @@ function open(newData, newKey) {
   short = plan ? shortNames(plan) : String;
   putInOrder();
   tellProgress();
-  const next = nextSet();
+  const [next, picked] = [nextSet(), waiting];
+  waiting = null;
   go("list", { day: next ? days().indexOf(sectionOf(next).date) : days().length - 1 });
+  if (picked) {
+    go("add");
+    openPicked(picked);
+  }
   if (document.hidden) lockNow(); // the phone was put away while the key was being made
 }
 
@@ -59,6 +69,8 @@ function forget() {
   have = new Set();
   listTop = 0;
   fileText = "";
+  waiting = null;
+  isUnlocked = false;
 }
 
 // ---- Saving ----
@@ -333,54 +345,72 @@ function sheetView() {
   return "";
 }
 
+// oddNote warns about passcodes that were cut off: see oddCodes.
+const oddNote = (odd) => (odd.length ? `<div class="note alert" role="alert"><b>${odd.length === 1 ? "A passcode does" : `${odd.length} passcodes do`} not look whole</b><p>All passcodes should have the same length. Copy everything again.</p><ul>${odd.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "");
+
+// deleteNote asks to delete a file that is not locked, but only once its passcodes are stored: after what.
+const deleteNote = (what) => (isUnlocked ? `<div class="note alert"><b>Then delete the file</b><p>It is not locked: anyone who has it can read the passcodes. After you ${what}, delete it from this phone, and from the chat or cloud that brought it here.</p></div>` : "");
+
 const views = {
   start: () => page("No passcodes on this phone", "Passcodes stay on this phone. This page never sends them anywhere.",
     `${navigator.standalone === false ? '<p class="note">First add this page to your Home Screen: tap Share (it may be in the menu beside the address), then “Add to Home Screen” (it may be under View More). Open it from there: passcodes pasted here will not be in that copy.</p>' : ""}
-     <p>Copy the list from Scramble Organizer, or everything in TNoodle’s passcode file. For TNoodle’s file, load the schedule first.</p>
-     ${error()}${button("paste", "Paste scramble passcodes")}${button("receive", "Open a file from a delegate", "second")}${button("schedule", "Schedule and groups", "second")}<p id="offline"></p>`),
+     <p>Paste the list from Scramble Organizer, or open its locked file or one from a delegate. TNoodle’s passcode file works too, but load the schedule first.</p>
+     ${error()}${button("paste", "Paste scramble passcodes")}${button("receive", "Open from a file", "second")}${button("schedule", "Schedule and groups", "second")}<p id="offline"></p>`),
 
   paste: () => page(/ackup/.test(ui.adding) ? "Paste the backup passcodes" : "Paste the passcodes", "Touch and hold the box, then tap Paste.",
     `<textarea id="pasteBox" rows="5" aria-label="Passcode list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>${error()}${button({ backup: "check", more: "add", moreBackup: "add" }[ui.adding] || "home", "Cancel", "second")}`),
 
-  // What TNoodle's file gave, to look at before it is stored.
+  // What the text or the file gave, to look at before it is stored.
   check: () => {
-    const { planned, missing, extra, backup } = summary(data);
-    const some = (title, names, help) => (names.length ? `<div class="note"><b>${title}</b><p>${help}</p><ul>${names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "");
-    return page("Check the passcodes", esc(data.competition), `<div class="note"><b>${planned - missing.length} of ${planned} sets have a passcode</b><p>${backup ? `${backup} backup ${backup === 1 ? "set" : "sets"} from “${esc(data.backup.name)}”` : "No backup sets"}</p></div>
-      ${some("No passcode", missing, "These groups are in the schedule, but not in the file.")}${some("Not in the schedule", extra, "You can still open these, at the end of the list.")}
+    const saved = loadPlan(localStorage);
+    const hasPlan = isFor(saved, data.competition);
+    const { planned, missing, extra, backup, odd } = summary(data, saved);
+    const some = (title, names, help, cls = "") => (names.length ? `<div class="note ${cls}"><b>${title}</b><p>${help}</p><ul>${names.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>` : "");
+    return page("Check the passcodes", esc(data.competition), `${oddNote(odd)}<div class="note"><b>${hasPlan ? `${planned - missing.length} of ${planned}` : planned - missing.length} sets have a passcode</b><p>${backup ? `${backup} backup ${backup === 1 ? "set" : "sets"} from “${esc(data.backup.name)}”` : "No backup sets"}</p></div>
+      ${hasPlan ? "" : `<div class="note alert"><b>Is that all of them?</b><p>This page cannot tell without the schedule. Compare the number with “PDFs” in Scramble Organizer. The last one here is ${esc(allCodes(data).at(-1)?.label || "")}.</p></div>`}
+      ${some("No passcode", missing, "These have no passcode in what you gave. Was all of it copied?", "alert")}${some("Not in the schedule", extra, "You can still open these, at the end of the list.")}
+      ${deleteNote("set the PIN")}
       <p>Open one PDF with its passcode before the competition: this page cannot tell whether the file and the PDFs were made together. Then delete the passcode file from any computer that scramblers use.</p>
-      ${error()}${button("setPin", "Continue")}${button("pasteBackup", backup ? "Paste other backup passcodes" : "Add backup passcodes", "second")}${button("home", "Cancel", "link")}`);
+      ${error()}${odd.length ? button("home", "Start again") + button("setPin", "Continue anyway", "second") : button("setPin", "Continue")}${button("pasteBackup", backup ? "Paste other backup passcodes" : "Paste backup passcodes", "second")}${button("backupFile", "Open backup from a file", "second")}${button("home", "Cancel", "link")}`);
   },
 
   // Passcodes for a list that is already in use: see add.js.
   add: () => page("Add passcodes", "Sets you already opened, and your PIN, stay as they are.",
-    `${error()}${button("pasteMore", "Paste scramble passcodes")}${button("pasteMoreBackup", "Paste backup passcodes", "second")}${button("receiveMore", "Open a file from a delegate", "second")}
-     <p class="note">If the new file calls the set by another letter, paste it as backup. A backup set can be used for any round of its event.</p>${button("back", "Back to checklist", "link")}`),
+    `${error()}${button("pasteMore", "Paste scramble passcodes")}${button("pasteMoreBackup", "Paste backup passcodes", "second")}${button("receiveMore", "Open from a file", "second")}
+     <p class="note">If the new file calls the set by another letter, add it as backup. A backup set can be used for any round of its event.</p>${button("back", "Back to checklist", "link")}`),
 
   checkMore: () => {
     const { added, changed, kept, backup } = ui.found;
     const count = (n, what = "set") => `${n} ${n === 1 ? what : `${what}s`}`;
     const spare = backup ? backup.sets.length : 0;
     const other = changed.length + kept.length;
+    const fresh = [...added, ...changed, ...(backup?.sets || [])].map((s) => ({ label: labelOf(s.event, s.round, s.name), code: s.code }));
+    const odd = oddCodes(fresh, [...allCodes(data), ...fresh]);
     const isNothing = !added.length && !spare && !other;
     return page(isNothing ? "Nothing new in this file" : "Check the new passcodes", isNothing ? "This phone already has all of these passcodes." : esc(data.competition), `
+      ${oddNote(odd)}
       ${added.length ? `<div class="note"><b>${count(added.length)} ${added.length === 1 ? "gets" : "get"} a passcode</b><ul>${added.map((s) => `<li>${esc(labelOf(s.event, s.round, s.name))}</li>`).join("")}</ul></div>` : ""}
       ${spare ? `<div class="note"><b>${count(spare, "new backup set")}</b><p>From “${esc(backup.name)}”</p></div>` : ""}
       ${other ? `<div class="note"><b>${count(other)} ${other === 1 ? "has" : "have"} a different passcode in this file</b><p>This phone keeps the ones it has. They belong to the PDFs you have now.${changed.length ? " Replace them only if you will use the PDFs that came with this file." : ""}</p></div>` : ""}
+      ${deleteNote("add them")}
       ${added.length || spare ? "<p>Open one new PDF with its passcode before the group starts.</p>" : ""}
-      ${added.length || spare ? button("applyMore", `Add ${count(added.length + spare, "passcode")}`) : ""}${changed.length ? button("replaceMore", `Replace ${count(changed.length)} not opened yet`, "second") : ""}${button("add", isNothing ? "Back" : "Cancel", "link")}`);
+      ${odd.length ? button("add", "Start again") : ""}${added.length || spare ? button("applyMore", odd.length ? "Add anyway" : `Add ${count(added.length + spare, "passcode")}`, odd.length ? "second" : "main") : ""}${changed.length ? button("replaceMore", `Replace ${count(changed.length)} not opened yet`, "second") : ""}${button("add", isNothing ? "Back" : "Cancel", "link")}`);
   },
 
-  receive: () => page("Open the passcode file", "Choose the file, then type the 4 words the other delegate tells you.",
-    `<label class="file">${esc(ui.fileName || "Choose file")}<input type="file" id="file" accept=".txt,text/plain"></label>
+  words: () => page("Type the 4 words", "This file is locked. The person who made it has the words.",
+    `<div class="note"><b>${esc(ui.fileName)}</b></div>
      <label>The 4 words<input type="text" id="words" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></label>
      ${error()}${button("openFile", ui.busy ? "Opening…" : "Unlock file", "main", ui.busy ? "disabled" : "")}${button(ui.adding ? "add" : "home", "Cancel", "second")}`),
+
+  // TNoodle's file does not say what it is for, and a backup file often has the name of the competition too.
+  which: () => page("What is in this file?", "The file does not say it, and a wrong answer mixes up the passcodes.",
+    `<div class="note"><b>${esc(ui.fileName)}</b></div>${button("asMain", "Main scrambles", "second")}${button("asBackup", "Backup scrambles", "second")}${button("add", "Cancel", "link")}`),
 
   setPin: () => pinPad(ui.firstPin ? "Enter the PIN again" : "Set a PIN",
     ui.firstPin ? "To make sure there is no typing mistake." : "6 digits. You need it each time you open the checklist.",
     button("home", "Cancel", "link")),
 
-  locked: () => pinPad("Enter your PIN", "The passcodes are locked.", button("schedule", "Schedule and groups", "second") + button("askWipe", "Forgot the PIN?", "link")) + sheetView(),
+  locked: () => pinPad("Enter your PIN", waiting ? "Then the file you chose opens." : "The passcodes are locked.", button("schedule", "Schedule and groups", "second") + button("askWipe", "Forgot the PIN?", "link")) + sheetView(),
 
   leaving: () => "", // already locked: the PIN pad would only flash before the schedule opens
 
@@ -436,17 +466,18 @@ function receive(newData) {
   go("setPin");
 }
 
+// readList takes pasted text, or a file that is not locked.
 // adding is "" for a new list, and "backup" for its backup sets. "more" and "moreBackup" are for a list already in use.
-function readList(text, adding = "") {
+function readList(text, adding = "", isFile = false) {
+  isUnlocked = isFile || (adding === "backup" && isUnlocked);
   try {
     if (/ackup/.test(adding) && !isTnoodle(text)) throw new Error("This is not TNoodle’s passcode file. Copy everything in it, from its first line.");
     if (adding === "more") return showNew(isTnoodle(text) ? fromTnoodle(readTnoodle(text)) : fromList(parsePasscodes(text)));
     if (adding === "moreBackup") return go("checkMore", { found: compareBackup(data, readTnoodle(text)) });
-    if (!isTnoodle(text)) return receive(parsePasscodes(text));
-    data = adding ? addBackup(data, readTnoodle(text)) : arrange(loadPlan(localStorage), readTnoodle(text));
+    data = !isTnoodle(text) ? parsePasscodes(text) : adding ? addBackup(data, readTnoodle(text)) : arrange(loadPlan(localStorage), readTnoodle(text));
     go("check");
   } catch (e) {
-    go(adding === "backup" ? "check" : adding ? "add" : isTnoodle(text) ? "start" : "paste", { error: e.message }); // start has the button to the schedule
+    go(adding === "backup" ? "check" : adding ? "add" : isFile || isTnoodle(text) ? "start" : "paste", { error: e.message }); // start has the button to the schedule
   }
 }
 
@@ -474,8 +505,30 @@ async function pasteList(adding) {
   if (ui === screen) readList(text, adding);
 }
 
+// pickFile must run right after a tap: phones open the picker only then.
+function pickFile(adding) {
+  pickedFor = adding;
+  picker.value = ""; // so that the same file can be chosen again
+  picker.click();
+}
+
+// openPicked looks at what is in the file, not at its name: a chat may have changed that.
+function openPicked({ name, adding, text, error }) {
+  const kind = kindOf(text);
+  const isBackup = adding === "backup";
+  if (error || !kind || (isBackup && kind !== "tnoodle")) {
+    return go(isBackup ? "check" : adding ? "add" : "start", {
+      error: error || (isBackup ? "Choose TNoodle’s passcode file of the backup scrambles. Its name ends in “SECRET.txt”."
+        : "This is not a passcode file. Choose a locked file, or TNoodle’s file whose name ends in “SECRET.txt”."),
+    });
+  }
+  fileText = text;
+  if (kind === "locked") return go("words", { adding, fileName: name });
+  if (kind === "tnoodle" && adding === "more") return go("which", { fileName: name });
+  readList(text, adding, true);
+}
+
 async function openFile() {
-  if (!fileText) { ui.error = "Choose the file first."; return draw(); }
   if (!cleanWords(ui.typed)) { ui.error = "Type the 4 words first."; return draw(); }
   Object.assign(ui, { busy: true, error: "" });
   draw();
@@ -484,6 +537,7 @@ async function openFile() {
     const { data: received } = await unseal(fileText, cleanWords(ui.typed));
     if (ui !== screen) return; // locked meanwhile
     fileText = "";
+    isUnlocked = false;
     if (ui.adding) showNew(fromList(received));
     else receive(received);
   } catch (e) {
@@ -605,13 +659,16 @@ const actions = {
   add() { fileText = ""; go("add"); },
   pasteMore() { pasteList("more"); },
   pasteMoreBackup() { pasteList("moreBackup"); },
-  receiveMore() { go("receive", { adding: "more" }); },
+  receiveMore() { pickFile("more"); },
+  backupFile() { pickFile("backup"); },
+  asMain() { readList(fileText, "more", true); },
+  asBackup() { readList(fileText, "moreBackup", true); },
   applyMore() { addFound(false); },
   replaceMore() { addFound(true); },
   theme(n) { setTheme(n); draw(); },
   check() { go("check"); },
   setPin() { go("setPin"); },
-  receive() { go("receive"); },
+  receive() { pickFile(""); },
   openFile,
   digit,
   erase() { ui.pin = ui.pin.slice(0, -1); draw(); },
@@ -724,12 +781,18 @@ app.addEventListener("input", (e) => {
   if (e.target.id === "pasteBox") readList(e.target.value, ui.adding);
 });
 
-app.addEventListener("change", async (e) => {
-  if (e.target.id !== "file" || !e.target.files[0]) return;
-  const file = e.target.files[0];
-  fileText = await file.text();
-  ui.fileName = file.name;
-  ui.error = "";
+picker.addEventListener("change", async () => {
+  const [file, adding] = [picker.files[0], pickedFor];
+  if (!file) return;
+  const picked = { name: file.name, adding, text: "" };
+  try {
+    if (file.size <= MAX_FILE) picked.text = await file.text();
+  } catch {
+    picked.error = "This phone could not read the file. Save it on the phone first, then try again.";
+  }
+  if (ui.screen === { "": "start", backup: "check", more: "add" }[adding]) return openPicked(picked);
+  if (adding !== "more" || ui.screen !== "locked") return;
+  waiting = picked; // some phones hide this page behind the file picker, and then it locks
   draw();
 });
 

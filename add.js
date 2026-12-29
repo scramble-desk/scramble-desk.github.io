@@ -1,9 +1,12 @@
 // Adds passcodes to a list that is already in use, without any page code.
 // New sets go to the end of the stored list, so the numbers in data.done, data.times and data.last stay right.
-import { listSets } from "./core.js";
+import { isList, isLocked, listSets } from "./core.js";
 import { labelOf } from "./layout.js";
 import { plainName, sameName } from "./wcif.js";
-import { nameOf } from "./tnoodle.js";
+import { isTnoodle, nameOf } from "./tnoodle.js";
+
+// kindOf tells what a file holds: "locked", "tnoodle", "list" for the text of Scramble Organizer, or "" for something else.
+export const kindOf = (text) => (isLocked(text) ? "locked" : isTnoodle(text) ? "tnoodle" : isList(text) ? "list" : "");
 
 // fromTnoodle and fromList give { title, sets: [{ event, round, name, code }], backup }.
 export const fromTnoodle = (file) => ({ title: file.title, sets: file.sets.map((s) => ({ event: s.event, round: s.round, name: plainName(nameOf(s)), code: s.code })) });
@@ -26,7 +29,7 @@ const newBackups = (data, backup) => {
 // names are other names of the competition, such as the short one that TNoodle may use.
 export function compare(data, file, names = []) {
   if (![data.competition, ...names].some((name) => name && sameName(name, file.title))) {
-    throw new Error(`These passcodes are for “${file.title}”, not for “${data.competition}”. If they are backup sets, use “Paste backup passcodes”.`);
+    throw new Error(`These passcodes are for “${file.title}”, not for “${data.competition}”. If they are backup sets, add them as backup.`);
   }
   const incoming = [...new Map(file.sets.filter((s) => s.code).map((s) => [label(s), s])).values()];
   const backups = new Set((data.backup?.sets || []).map((s) => s.code));
@@ -47,7 +50,7 @@ export function compare(data, file, names = []) {
 // compareBackup does the same for a file of backup sets, which may have any name.
 export function compareBackup(data, file) {
   const main = mainCodes(data);
-  if (file.sets.some((s) => main.has(s.code))) throw new Error("This file has the same passcodes as the main one. Copy the file of the backup scrambles.");
+  if (file.sets.some((s) => main.has(s.code))) throw new Error("This file has the same passcodes as the main one. Use the file of the backup scrambles.");
   const all = file.sets.map((s) => ({ event: s.event, round: s.round, name: nameOf(s), code: s.code }));
   const events = new Set(data.rounds.map((r) => r.event));
   if (!all.some((s) => events.has(s.event))) throw new Error("This file has no sets for the events of the competition.");

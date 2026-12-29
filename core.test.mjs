@@ -105,6 +105,12 @@ test("refuses other files, and files that would freeze the phone", async () => {
   }
 });
 
+test("opens the locked file of Scramble Organizer, with the same list as its text", async () => {
+  // A copy of organizer/testdata/passcodes-locked.txt in the scramble-organizer repo. Update both when the format changes.
+  const { data } = await unseal(read("./testdata/passcodes-locked.txt"), "test word only here");
+  assert.deepEqual(data, parsePasscodes(read("./testdata/passcodes-backup.txt")));
+});
+
 test("the words are 4 of 1024 and typing them is forgiving", () => {
   assert.equal(new Set(WORDS).size, 1024);
   assert.ok(WORDS.every((w) => /^[a-z]{3,7}$/.test(w)));

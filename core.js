@@ -7,6 +7,9 @@ const SET = /^(.+) Round (\d+) (Set [A-Z]|Attempt \d+):(.*)$/;
 const BACKUP = /^Backup sets \| (.*)$/;
 const BACKUP_SET = /^(.+) Round (\d+) (Set [A-Z]+(?: Attempt \d+)?):(.*)$/;
 
+// isList tells whether text is such a list, whole or not.
+export const isList = (text) => HEADER.test(text.trimStart().split(/\r?\n/, 1)[0].trimEnd());
+
 // parsePasscodes reads the text that Scramble Organizer copies (Result.Passcodes in organizer.go).
 // It throws an Error whose message can be shown to the user.
 export function parsePasscodes(text) {
@@ -127,6 +130,15 @@ export async function seal(lock, data) {
   });
 }
 
+// isLocked tells whether text is a file that seal made, here or in Scramble Organizer.
+export function isLocked(text) {
+  try {
+    return "scrambleChecklist" in JSON.parse(text);
+  } catch {
+    return false;
+  }
+}
+
 export class WrongSecretError extends Error {}
 
 // unseal returns { lock, data }, or throws WrongSecretError when secret does not fit.
@@ -137,7 +149,7 @@ export async function unseal(text, secret) {
     if (box.scrambleChecklist !== 1 || !Number.isInteger(box.iterations) || box.iterations < 1 || box.iterations > MAX_ITERATIONS) throw 0;
     [salt, iv, bytes] = [box.salt, box.iv, box.data].map(fromBase64);
   } catch {
-    throw new Error("This is not a passcode file from Scramble Desk.");
+    throw new Error("This is not a passcode file from Scramble Desk or Scramble Organizer.");
   }
   const lock = { key: await deriveKey(secret, salt, box.iterations), salt, iterations: box.iterations };
   let plain;
@@ -149,7 +161,7 @@ export async function unseal(text, secret) {
   return { lock, data: JSON.parse(new TextDecoder().decode(plain)) };
 }
 
-// ---- The words that open a file for another delegate ----
+// ---- The words that open a locked file ----
 
 // randomWords picks 4 of 1024 words: 40 random bits.
 export function randomWords() {
