@@ -298,8 +298,8 @@ function barView() {
 function sheetView() {
   if (ui.sheet === "menu") {
     return `<div class="shade"><div class="sheet" role="dialog" aria-label="More actions"><h2>More</h2>
-      ${themeView()}${button("add", "Add passcodes", "second")}${button("takeOver", "Take over a shift", "second")}${button("send", "Send to a delegate", "second")}${button("lock", "Lock now", "second")}
-      ${button("askWipe", "Delete all passcodes", "second")}${button("closeSheet", "Close")}</div></div>`;
+      ${button("add", "Add passcodes", "second")}${button("takeOver", "Take over a shift", "second")}${button("send", "Send to a delegate", "second")}${button("lock", "Lock now", "second")}
+      ${button("askWipe", "Delete all passcodes", "second risky")}${themeView()}${button("closeSheet", "Close")}</div></div>`;
   }
   if (ui.sheet === "lack") {
     const r = sections[ui.round];
@@ -340,7 +340,7 @@ function sheetView() {
       : [["wipe", "Delete passcodes only"], ["wipeAll", "Delete passcodes and schedule"]];
     return `<div class="shade"><div class="sheet" role="alertdialog" aria-label="Delete all passcodes"><h2>Delete all passcodes?</h2>${summary}
       <p>They are removed from this phone only. Other delegates must delete theirs. This cannot be undone.</p>
-      ${choices.map(([action, label], i) => button(action, label, i ? "second" : "main danger")).join("")}${button("closeSheet", "Keep", "second")}</div></div>`;
+      ${choices.map(([action, label], i) => button(action, label, i ? "second risky" : "main danger")).join("")}${button("closeSheet", "Keep", "second")}</div></div>`;
   }
   return "";
 }
@@ -454,6 +454,10 @@ function draw() {
 }
 
 let openedAt = 0; // when a set was tapped last
+let askedAt = 0; // when the question before deleting came up
+
+// isAnswer is false for a double tap on "Delete all passcodes": the buttons of the question come up under the finger.
+const isAnswer = () => Date.now() - askedAt > 800;
 
 // toTop brings the cards into view.
 const toTop = () => { app.querySelector(".rounds").scrollTop = 0; };
@@ -766,9 +770,9 @@ const actions = {
   send: prepareFile,
   share() { share(ui.file); },
   lock: lockNow,
-  askWipe() { ui.sheet = "wipe"; draw(); },
-  wipe() { wipe(false); },
-  wipeAll() { wipe(true); },
+  askWipe() { ui.sheet = "wipe"; askedAt = Date.now(); draw(); },
+  wipe() { if (isAnswer()) wipe(false); },
+  wipeAll() { if (isAnswer()) wipe(true); },
 };
 
 app.addEventListener("click", (e) => {
