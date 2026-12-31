@@ -6,6 +6,7 @@ import { PLAN, isFor, loadPlan, numberOf, shortNames, staffOf } from "./wcif.js"
 import { PROGRESS, duration, pace, progressOf, saveProgress, tooEarly } from "./progress.js";
 import { eventIcon, lineIcon } from "./icons.js";
 import { button, esc, groupPage, lackText, paceView, setTheme, showPicked, themeView, updatedAt } from "./views.js";
+import { versionLine } from "./version.js";
 
 const BOX = "scramble-checklist.box"; // the encrypted list
 const FAILS = "scramble-checklist.fails"; // wrong PINs in a row: { count, until }
@@ -140,7 +141,7 @@ async function copy(text) {
 // ---- Views. Names and codes come from pasted text, so every one goes through esc ----
 
 const error = () => `<p class="error" role="alert">${esc(ui.error)}</p>`;
-const page = (title, text, rest, cls = "") => `<div class="page ${cls}"><h1>${title}</h1><p>${text}</p>${rest}</div>`;
+const page = (title, text, rest, cls = "", under = "") => `<div class="page ${cls}"><h1>${title}</h1>${under}<p>${text}</p>${rest}</div>`;
 
 function pinPad(title, text, rest = "") {
   const dots = Array.from({ length: PIN_LENGTH }, (_, i) => `<i class="${i < ui.pin.length ? "full" : ""}"></i>`).join("");
@@ -353,7 +354,7 @@ const views = {
   start: () => page("No passcodes on this phone", "Passcodes stay on this phone. This page never sends them anywhere.",
     `${navigator.standalone === false ? '<p class="note">First add this page to your Home Screen: tap Share (it may be in the menu beside the address), then “Add to Home Screen” (it may be under View More). Open it from there: passcodes pasted here will not be in that copy.</p>' : ""}
      <p>Paste the list from Scramble Organizer, or open its locked file or one from a delegate. TNoodle’s passcode file works too, but load the schedule first.</p>
-     ${error()}${button("paste", "Paste scramble passcodes")}${button("receive", "Open from a file", "second")}${button("schedule", "Schedule and groups", "second")}<p id="offline"></p>`),
+     ${error()}${button("paste", "Paste scramble passcodes")}${button("receive", "Open from a file", "second")}${button("schedule", "Schedule and groups", "second")}<p id="offline"></p>`, "", versionLine()),
 
   paste: () => page(/ackup/.test(ui.adding) ? "Paste the backup passcodes" : "Paste the passcodes", "Touch and hold the box, then tap Paste.",
     `<textarea id="pasteBox" rows="5" aria-label="Passcode list" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>${error()}${button({ backup: "check", more: "add", moreBackup: "add" }[ui.adding] || "home", "Cancel", "second")}`),
