@@ -143,12 +143,12 @@ async function copy(text) {
 const error = () => `<p class="error" role="alert">${esc(ui.error)}</p>`;
 const page = (title, text, rest, cls = "", under = "") => `<div class="page ${cls}"><h1>${title}</h1>${under}<p>${text}</p>${rest}</div>`;
 
-function pinPad(title, text, rest = "") {
+function pinPad(title, text, rest = "", under = "") {
   const dots = Array.from({ length: PIN_LENGTH }, (_, i) => `<i class="${i < ui.pin.length ? "full" : ""}"></i>`).join("");
   const off = ui.busy || (ui.screen === "locked" && waitSeconds()) ? "disabled" : "";
   const digit = (n) => button("digit", n, "", `data-n="${n}" ${off}`);
   return page(title, text, `<div class="dots" role="img" aria-label="${ui.pin.length} of ${PIN_LENGTH} digits">${dots}</div>${error()}
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(digit).join("")}<span></span>${digit(0)}${button("erase", "Delete", "erase", off)}</div>${rest}`);
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(digit).join("")}<span></span>${digit(0)}${button("erase", "Delete", "erase", off)}</div>${rest}`, "", under);
 }
 
 // roundView shows the sets of section i as buttons, and the groups without a passcode.
@@ -409,7 +409,7 @@ const views = {
     ui.firstPin ? "To make sure there is no typing mistake." : "6 digits. You need it each time you open the checklist.",
     button("home", "Cancel", "link")),
 
-  locked: () => pinPad("Enter your PIN", waiting ? "Then the file you chose opens." : "The passcodes are locked.", button("schedule", "Schedule and groups", "second") + button("askWipe", "Forgot the PIN?", "link")) + sheetView(),
+  locked: () => pinPad("Enter your PIN", waiting ? "Then the file you chose opens." : "The passcodes are locked.", button("schedule", "Schedule and groups", "second") + button("askWipe", "Forgot the PIN?", "link"), versionLine()) + sheetView(),
 
   leaving: () => "", // already locked: the PIN pad would only flash before the schedule opens
 

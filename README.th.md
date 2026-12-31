@@ -152,7 +152,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `add.js` | บอกว่าไฟล์เป็นแบบไหน และเพิ่ม passcode ลงในรายการที่ใช้อยู่ |
 | `progress.js` | เร็วหรือช้ากว่าตาราง และ set ไหนเปิดแล้ว |
 | `views.js`, `icons.js`, `style.css`, `theme.js` | ส่วนที่สองหน้าใช้ร่วมกัน |
-| `version.js` | เลขเวอร์ชันที่หน้าแรก |
+| `version.js` | เลขเวอร์ชันที่หน้าแรกและหน้าใส่ PIN |
 | `sw.js` | เก็บสำเนาไว้ใช้ตอนไม่มีอินเทอร์เน็ต |
 | `docs/screen-flow.th.md`, `docs/screens/` | [Screen flow](docs/screen-flow.th.md) พร้อมภาพ และสคริปต์ที่ถ่ายภาพ |
 | `docs/diagrams.th.md` | [Diagram](docs/diagrams.th.md) ของหน้าจอ ข้อมูล และโค้ด |

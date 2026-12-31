@@ -1,6 +1,6 @@
 // Keeps a copy of the page on the phone, so that it opens without internet.
 // Raise VERSION whenever a file below changes: phones keep the old copy until then.
-const VERSION = "18";
+const VERSION = "19";
 const PREFIX = "scramble-checklist-";
 const FILES = ["./", "schedule.html", "app.js", "schedule.js", "core.js", "wcif.js", "tnoodle.js", "layout.js", "add.js", "theme.js", "views.js", "progress.js", "icons.js", "words.js", "version.js", "style.css", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 

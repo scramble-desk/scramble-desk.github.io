@@ -142,7 +142,7 @@ python3 -m http.server 8000 --bind 127.0.0.1
 | `add.js` | Tells what a file holds, and adds passcodes to a list that is in use |
 | `progress.js` | Early or late, and which sets were opened |
 | `views.js`, `icons.js`, `style.css`, `theme.js` | What both pages share |
-| `version.js` | The version on the first screen |
+| `version.js` | The version on the first screen and above the PIN |
 | `sw.js` | Keeps the offline copy |
 | `docs/screen-flow.md`, `docs/screens/` | [Screen flow](docs/screen-flow.md) with pictures, and the script that takes them |
 | `docs/diagrams.md` | [Diagrams](docs/diagrams.md) of the screens, the data and the code |
